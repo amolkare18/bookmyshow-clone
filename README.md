@@ -1,6 +1,32 @@
 # Movie ticket booking app
 
-**College project design · React + Node.js + Supabase · $0 demo**
+**College project · React + Node.js + PostgreSQL · $0 local demo**
+
+## Run the current milestone
+
+The working app is a **read-only seat preview**. It uses a local PostgreSQL server and sample data. Signup, search, real seat holds and mock checkout are future steps.
+
+Use Node.js 22.13+ and npm. In the project root, run these commands.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [the preview](http://127.0.0.1:5173/) once the terminal prints “Movie API ready”. Select **Orbit Nine** at **6 PM**, then **9 PM**. A1 and A2 change from booked to available. The same physical chairs belong to two different screenings.
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Starts local PostgreSQL, Express and Vite. First launch creates the schema and sample data. Stop with Ctrl+C. |
+| `npm run db:setup` | Installs the initial schema once and prints table counts. Stop the dev server before running this separately. |
+| `npm test` | Runs integration tests in a separate temporary PostgreSQL instance. |
+| `npm run build` | Builds the React app into `client/dist/`. |
+
+No account, Docker or separate database installation is needed on a supported development machine. Local data stays in the ignored `server/.local/` directory. The setup command skips an existing installation, so the sample date stays fixed. An absent `server/.env` is expected for the local demo.
+
+**[Step-by-step walkthrough and database diagram](docs/phase-1.md)** · [Catalog SQL](database/migrations/001_catalog.sql) · [Booking SQL](database/migrations/002_booking.sql) · [Tests](server/tests/database.test.js)
+
+## Project plan
 
 The main design question is simple to demonstrate. If two people click **Book A1** at the same time, how does only one person get the ticket?
 
@@ -113,7 +139,7 @@ A **movie** is the title people search for. A **show** is one screening of that 
 | `screens` | `id, cinema_name, screen_name`. Keep cinema details here for one city. |
 | `seats` | `id, screen_id, row_label, seat_number`. Unique position per screen. |
 | `shows` | `id, movie_id, screen_id, starts_at, language` |
-| `show_seats` | `show_id, seat_id, price_paise, booking_id`. Primary key `(show_id, seat_id)`. The booking reference starts empty. |
+| `show_seats` | `show_id, seat_id, screen_id, price_paise, booking_id`. Primary key `(show_id, seat_id)`. Both the seat and the show must use the same screen. |
 | `bookings` | `id, user_id, show_id, seat_count, total_paise, status, expires_at, created_at`. Store PENDING, CONFIRMED or FAILED. |
 | `payments` | `id, booking_id, amount_paise, outcome, created_at`. Unique booking ID for one mock attempt per booking. |
 | `tickets` | `id, booking_id, show_id, seat_id`. Unique `(show_id, seat_id)` prevents duplicate ticket issuance. |
@@ -122,7 +148,9 @@ Create foreign keys for references. For each show, pre-create one inventory row 
 
 **Availability comes from the linked booking.** An unassigned seat, a failed booking or a pending booking past its deadline means available. An unexpired pending booking means held. A confirmed booking means sold. Return expired pending bookings as EXPIRED in the API. This removes the need for a background cleanup job. Reassigning expired seats must never let the prior booking confirm.
 
-## API contract
+## Planned API contract
+
+The current preview implements two GET routes. `/api/shows` returns the entire sample schedule, including past screenings. Date and title filtering come later. `/api/shows/:id/seats` returns the current seat map.
 
 | Method and path | Access | Result |
 | --- | --- | --- |
