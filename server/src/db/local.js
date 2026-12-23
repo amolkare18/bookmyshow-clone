@@ -22,7 +22,7 @@ export async function startLocal(directory = fileURLToPath(new URL('../../.local
     authMethod: 'scram-sha-256',
     autoRehydrateSymlinks: true,
     postgresFlags: ['-h', '127.0.0.1', '-k', ''],
-    onLog: message => { if (/FATAL|ERROR/.test(message)) console.error(message) },
+    onLog: message => { if (/FATAL|PANIC/.test(message)) console.error(message) },
   })
   if (!existsSync(join(databaseDir, 'PG_VERSION'))) await postgres.initialise()
   await postgres.start()
