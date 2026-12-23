@@ -4,7 +4,7 @@
 
 ## Run the current milestone
 
-Guests can browse showtimes and compare seat maps. With [Supabase configured](docs/authentication.md), users can create an account, sign in, refresh the page, view their confirmed booking count and sign out. Seat reservations, title search and mock checkout are still to come.
+Guests can [search by title and view show details](docs/catalog.md), prices and seat maps. With [Supabase configured](docs/authentication.md), users can create an account, sign in, refresh the page, view their confirmed booking count and sign out. Seat reservations and mock checkout are still to come.
 
 Use Node.js 22.13+ and npm. In the project root, run these commands.
 
@@ -22,7 +22,9 @@ Open [the app](http://127.0.0.1:5173/) once the terminal prints “Movie API rea
 | `npm test` | Runs integration tests in a separate temporary PostgreSQL instance. |
 | `npm run build` | Builds the React app into `client/dist/`. |
 
-Local data stays in the ignored `server/.local/` directory. The setup command skips an existing installation, so the sample date stays fixed. To use hosted Auth and PostgreSQL, follow [Lesson 2](docs/authentication.md) and run `npm run db:setup` before starting the server.
+Local data stays in the ignored `server/.local/` directory. To use hosted Auth and PostgreSQL, follow [Lesson 2](docs/authentication.md) and run `npm run db:setup` before starting the server.
+
+**No upcoming shows?** The demo covers one day. Once the last show starts, run `npm run db:setup` to add a fresh schedule for tomorrow in India. Existing bookings stay attached to their original shows. Local guest mode also checks for an expired schedule at startup.
 
 **[Step-by-step walkthrough and database diagram](docs/phase-1.md)** · [Catalog SQL](database/migrations/001_catalog.sql) · [Booking SQL](database/migrations/002_booking.sql) · [Tests](server/tests/database.test.js)
 
@@ -121,7 +123,8 @@ bookmyshow-clone/
 │   └── package.json
 ├── database/
 │   ├── migrations/          001_catalog.sql, 002_booking.sql
-│   └── seed.sql
+│   ├── seed.sql             Movies, screens and chairs
+│   └── schedule.sql         Screenings and seat inventory
 ├── .gitignore
 └── README.md
 ```
@@ -154,18 +157,15 @@ Create foreign keys for references. For each show, pre-create one inventory row 
 | --- | --- | --- |
 | `GET /api/auth/config` | Public | Project URL and publishable key, or null in the local guest preview. |
 | `GET /api/me` | Bearer JWT | Verified ID, email and number of confirmed bookings belonging to the caller. |
-| `GET /api/shows` | Public | All sample screenings, including past dates. |
+| `GET /api/shows` | Public | Upcoming screenings, earliest first. |
+| `GET /api/shows?title=orbit` | Public | Case-insensitive partial title search. |
+| `GET /api/shows/:id` | Public | One upcoming screening, synopsis, venue and seat map with prices in paise. |
 | `GET /api/shows/:id/seats` | Public | Availability and prices without customer details. |
 
 ## Planned API contract
 
-Date and title filtering come later, along with the remaining booking routes.
-
 | Method and path | Access | Result |
 | --- | --- | --- |
-| `GET /api/shows?title=inter` | Public | Upcoming shows matching the movie title, sorted by start time. Omit the filter to browse. |
-| `GET /api/shows/:id` | Public | Movie and screening details. |
-| `GET /api/shows/:id/seats` | Public | Seat labels, IDs, prices and availability. Omit other users' booking details. |
 | `POST /api/bookings` | Signed in | Accept `{ "showId": 3, "seatIds": [11, 12] }`. Return booking ID, total and expiry. |
 | `GET /api/bookings/:id` | Owner | Restore checkout after refresh or display the confirmed tickets. |
 | `POST /api/bookings/:id/mock-payment` | Owner | Accept `{ "outcome": "success" }` or `{ "outcome": "failure" }`. Return the recorded result. |

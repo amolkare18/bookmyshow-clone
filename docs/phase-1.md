@@ -31,7 +31,7 @@ erDiagram
     SHOW_SEATS ||--o| TICKETS : admits
 ```
 
-One screen has 6 rows × 8 chairs. Two screens have 96 physical chairs. The 6 shows each offer 48 seats, giving us 288 rows in `app.show_seats`. The [seed file](../database/seed.sql) creates those rows by joining shows and seats on their common screen ID.
+One screen has 6 rows × 8 chairs. Two screens have 96 physical chairs. The 6 shows each offer 48 seats, giving us 288 rows in `app.show_seats`. The [schedule file](../database/schedule.sql) creates those rows by joining shows and seats on their common screen ID.
 
 ## 3. Give each show its own seats
 
@@ -59,9 +59,9 @@ These rules are only part of checkout. A later lesson will lock rows with `FOR U
 ## 5. Trace a button click
 
 1. Open [the shows endpoint](http://127.0.0.1:3000/api/shows). Find the two Orbit Nine records. Their movie IDs match, their show IDs differ.
-2. In [React](../client/src/App.jsx), clicking a time updates the selected show. `SeatMap` fetches `/api/shows/<id>/seats` using that show's ID.
-3. In [Express](../server/src/app.js), `WHERE show_id = $1` supplies the ID separately from the SQL text. The API returns labels, prices and availability and leaves out customer details.
-4. The browser groups the results by row. Two dark seats at 6 PM become green at 9 PM. No data was changed by clicking the time.
+2. In [React](../client/src/App.jsx), clicking a time updates the selected show. `ShowDetails` fetches `/api/shows/<id>`, including its seats.
+3. In [the catalog queries](../server/src/modules/catalog/queries.js), `WHERE show_id = $1` supplies the ID separately from the SQL text. The API returns labels, prices and availability and leaves out customer details.
+4. The browser groups the results by row. In the original local fixture, two dark seats at 6 PM become green at 9 PM. The fresh hosted schedule has no bookings. Clicking a time changes only the display.
 
 To see the relationship directly in a SQL editor connected to this database, run this read-only query.
 
