@@ -6,9 +6,9 @@ function validId(id) {
   return Number.isInteger(id) && id > 0 && id <= 2147483647
 }
 
-export function bookingRoutes(pool, supabase) {
+export function bookingRoutes(pool, supabase, writeLimit) {
   const router = Router()
-  router.use(requireUser(supabase), json({ limit: '16kb' }))
+  router.use(requireUser(supabase), writeLimit, json({ limit: '16kb' }))
 
   router.post('/', async (req, res) => {
     const { showId, seatIds } = req.body ?? {}

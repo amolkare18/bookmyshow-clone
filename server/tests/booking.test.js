@@ -20,7 +20,9 @@ before(async () => {
   await db.pool.query('INSERT INTO auth.users VALUES ($1), ($2)', Object.values(users))
   // Only the identity provider is simulated. Each request uses the real pg pool.
   const auth = { getUser: async token => ({ data: { user: { id: users[token] } } }) }
-  server = createApp(db.pool, { auth }).listen(0, '127.0.0.1')
+  // Concurrency scenarios intentionally send many mutations from one identity.
+  // The separate rate-limit tests cover rejection with small policies.
+  server = createApp(db.pool, { auth }, { bookingWrites: { limit: 1000 } }).listen(0, '127.0.0.1')
   await once(server, 'listening')
   base = 'http://127.0.0.1:' + server.address().port + '/api'
   const shows = await (await fetch(base + '/shows?title=Sunday')).json()

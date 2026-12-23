@@ -3,9 +3,12 @@ import express from 'express'
 import { requireUser } from './auth.js'
 import { bookingRoutes } from './modules/bookings/routes.js'
 import { bookings } from './modules/bookings/service.js'
+import { createRateLimiters } from './middleware/rateLimit.js'
 
-export function createApp(pool, supabase = null) {
+export function createApp(pool, supabase = null, ratePolicies = {}) {
   const app = express()
+  const limits = createRateLimiters(ratePolicies)
+  app.use('/api', limits.api)
 
   app.get('/api/auth/config', (req, res) => {
     res.set('Cache-Control', 'no-store').json(supabase?.publicConfig ?? null)
@@ -20,7 +23,7 @@ export function createApp(pool, supabase = null) {
   })
 
   app.use('/api/shows', catalogRoutes(pool))
-  app.use('/api/bookings', bookingRoutes(pool, supabase))
+  app.use('/api/bookings', bookingRoutes(pool, supabase, limits.bookingWrites))
   app.get('/api/me/bookings', requireUser(supabase), async (req, res) => {
     res.json(await bookings(pool, req.user.id))
   })
