@@ -216,3 +216,23 @@ test('a past screening is excluded from search and upcoming show details', async
     await db.pool.query('DELETE FROM app.shows WHERE id = $1', [past.id])
   }
 })
+
+test('setup replenishes an expired demo without moving tickets or duplicating the schedule', async () => {
+  await db.pool.query("UPDATE app.shows SET starts_at = starts_at - interval '3 days'")
+  assert.deepEqual(await (await fetch(base + '/shows')).json(), [])
+  await setupDatabase(db.pool, { local: true })
+  await setupDatabase(db.pool, { local: true })
+  const upcoming = await (await fetch(base + '/shows')).json()
+  assert.equal(upcoming.length, 6)
+  const { rows } = await db.pool.query(`
+    SELECT count(*)::int AS available FROM app.seat_availability a
+    JOIN app.shows sh ON sh.id = a.show_id
+    WHERE sh.starts_at > now() AND a.availability = 'AVAILABLE'
+  `)
+  assert.equal(rows[0].available, 288)
+  const tickets = await db.pool.query(`
+    SELECT t.id FROM app.tickets t JOIN app.shows s ON t.show_id = s.id
+    WHERE s.starts_at < now()
+  `)
+  assert.equal(tickets.rowCount, 2)
+})
