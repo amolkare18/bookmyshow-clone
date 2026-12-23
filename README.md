@@ -1,0 +1,184 @@
+# Movie ticket booking app
+
+**College project design · React + Node.js + Supabase · $0 demo**
+
+The main design question is simple to demonstrate. If two people click **Book A1** at the same time, how does only one person get the ticket?
+
+Build one React app, one Express API and one PostgreSQL database. Keep your services as modules in the API. This design is called a **modular monolith**. Each module has a clear job, and booking and payment can share a database transaction.
+
+## What to build
+
+| User action | What the app does |
+| --- | --- |
+| Sign up, sign in or sign out | Use email and password with Supabase Auth. |
+| Search by movie title | Return matching movies with upcoming showtimes. Allow guests to browse. |
+| Open a show | Display synopsis, duration, language, cinema, screen, start time, prices and seat map. |
+| Reserve seats | Require sign-in. Hold the entire selection for five minutes or reject it together. |
+| Try a payment | Offer **Simulate success** and **Simulate failure**. Never collect payment details. |
+| View tickets | Show a confirmation and a **My bookings** page with the user's confirmed tickets. |
+
+Suggested demo scope is one city, a few movies, two screens and several upcoming shows. Seed these with SQL. Leave admin tools, refunds and seat changes for another project milestone.
+
+## Architecture
+
+```text
+React (Vite)
+  ├── Sign up / sign in ──────────────> Supabase Auth
+  │                                     returns a JWT
+  └── HTTP requests ──────────────────> Node.js + Express
+      Bearer JWT for private routes       │
+                                          ├── Rate limit and validate inputs
+                                          ├── Verify JWT on private routes
+                                          └── Route to a module
+                                               ├── Catalog and search
+                                               ├── Bookings and tickets
+                                               └── Mock payments
+                                                       │
+                                           Shared pg connection pool
+                                                       │
+                                               Supabase PostgreSQL
+```
+
+All three modules use the pool. Express routes handle the service routing in your sketch. Supabase Auth handles user accounts and applies its own [auth rate limits](https://supabase.com/docs/guides/auth/rate-limits).
+
+## Technology choices
+
+| Layer | Use | Reason |
+| --- | --- | --- |
+| Frontend | React, Vite, React Router, JavaScript, CSS | Use React state for the selected seats and browser fetch for API calls. |
+| Backend | Node.js LTS, Express, Zod, express-rate-limit | One server for JSON endpoints, input validation and in-memory rate limiting. |
+| Authentication | Supabase Auth, @supabase/supabase-js | The SDK manages the browser session. Express verifies the JWT. |
+| Database | Supabase PostgreSQL, node-postgres (`pg`), SQL files | Learn joins, constraints, transactions and row locks directly. |
+| Search | PostgreSQL `ILIKE` | Case-insensitive partial title matching. Add a [trigram index](https://www.postgresql.org/docs/current/pgtrgm.html) if queries get slow. |
+| Payment and notification | Local mock function and on-screen confirmation | No gateway account, card details, SMS or email service. |
+| Tests | Node test runner, Supertest, test database | Exercise the actual API and PostgreSQL concurrency behavior. |
+
+### Keep the demo free
+
+Run Vite and Express on your laptop. Use one [Supabase Free project](https://supabase.com/pricing) for Auth and PostgreSQL. At the time of planning, Free includes 500 MB of database space and 50,000 monthly active users. Projects can pause after a week of inactivity. Open the project and test it before presenting. Keep sample posters local.
+
+The [built-in mail service](https://supabase.com/docs/guides/auth/auth-smtp) only delivers to project team addresses and [limits sends](https://supabase.com/docs/guides/auth/rate-limits) to two per hour. For a private classroom demo with fake accounts, disable [Confirm Email](https://supabase.com/docs/guides/auth/general-configuration) in the demo project. This allows unverified email addresses. Use verified email for a public launch.
+
+### Access rules
+
+- React gets the Supabase URL and publishable key. Keep the database connection string in the server's ignored `.env` file. Use the [session pooler](https://supabase.com/docs/guides/database/connecting-to-postgres) if you need IPv4.
+- Express should [verify the access token](https://supabase.com/docs/guides/auth/jwts) with `supabase.auth.getClaims(token)`. Use the verified `sub` as the user ID. Scope every booking read and payment to that user.
+- Use a private database schema for app tables. Since Express uses SQL directly, [disable the Supabase Data API](https://supabase.com/docs/guides/api/securing-your-api) in this dedicated project to prevent clients bypassing the booking logic.
+- Use parameterized SQL. Read prices from the database. Only accept a show ID, selected seat IDs and, on the demo payment route, a simulated outcome.
+
+## Proposed project directory
+
+```text
+bookmyshow-clone/
+├── client/
+│   ├── public/posters/
+│   ├── src/
+│   │   ├── pages/           Home, Auth, ShowDetails, Checkout, MyBookings
+│   │   ├── components/      MovieCard, SeatMap, HoldTimer, Ticket
+│   │   ├── lib/             api.js, supabase.js
+│   │   ├── App.jsx
+│   │   └── main.jsx
+│   ├── .env.example
+│   └── package.json
+├── server/
+│   ├── src/
+│   │   ├── db/              pool.js, transaction.js
+│   │   ├── middleware/      requireUser.js, rateLimit.js, errors.js
+│   │   ├── modules/
+│   │   │   ├── catalog/     routes.js, queries.js
+│   │   │   ├── bookings/    routes.js, service.js, queries.js
+│   │   │   └── payments/    routes.js, mockGateway.js
+│   │   ├── app.js           Configure Express for tests and normal use
+│   │   └── server.js        Start listening on a port
+│   ├── tests/               catalog.test.js, booking.test.js, payment.test.js
+│   ├── .env.example
+│   └── package.json
+├── database/
+│   ├── migrations/          001_catalog.sql, 002_booking.sql
+│   └── seed.sql
+├── .gitignore
+└── README.md
+```
+
+Start with the catalog files. Create the other folders as you reach each feature. Let the booking service own all seat changes, including the final step called by the payment route.
+
+## Data model
+
+A **movie** is the title people search for. A **show** is one screening of that movie at a time and place. A **seat** is a physical chair. A **show seat** records who has reserved that chair for one screening. A1 can be sold for 6 PM and still be free for 9 PM.
+
+| Table | Main columns and rules |
+| --- | --- |
+| `auth.users` | Supabase manages the account and user ID. |
+| `movies` | `id, title, synopsis, duration_minutes, poster_path` |
+| `screens` | `id, cinema_name, screen_name`. Keep cinema details here for one city. |
+| `seats` | `id, screen_id, row_label, seat_number`. Unique position per screen. |
+| `shows` | `id, movie_id, screen_id, starts_at, language` |
+| `show_seats` | `show_id, seat_id, price_paise, booking_id`. Primary key `(show_id, seat_id)`. The booking reference starts empty. |
+| `bookings` | `id, user_id, show_id, seat_count, total_paise, status, expires_at, created_at`. Store PENDING, CONFIRMED or FAILED. |
+| `payments` | `id, booking_id, amount_paise, outcome, created_at`. Unique booking ID for one mock attempt per booking. |
+| `tickets` | `id, booking_id, show_id, seat_id`. Unique `(show_id, seat_id)` prevents duplicate ticket issuance. |
+
+Create foreign keys for references. For each show, pre-create one inventory row per seat from that show's screen. Use integer paise for money and `timestamptz` for times. For the demo use fixed show prices after seeding.
+
+**Availability comes from the linked booking.** An unassigned seat, a failed booking or a pending booking past its deadline means available. An unexpired pending booking means held. A confirmed booking means sold. Return expired pending bookings as EXPIRED in the API. This removes the need for a background cleanup job. Reassigning expired seats must never let the prior booking confirm.
+
+## API contract
+
+| Method and path | Access | Result |
+| --- | --- | --- |
+| `GET /api/shows?title=inter` | Public | Upcoming shows matching the movie title, sorted by start time. Omit the filter to browse. |
+| `GET /api/shows/:id` | Public | Movie and screening details. |
+| `GET /api/shows/:id/seats` | Public | Seat labels, IDs, prices and availability. Omit other users' booking details. |
+| `POST /api/bookings` | Signed in | Accept `{ "showId": 3, "seatIds": [11, 12] }`. Return booking ID, total and expiry. |
+| `GET /api/bookings/:id` | Owner | Restore checkout after refresh or display the confirmed tickets. |
+| `POST /api/bookings/:id/mock-payment` | Owner | Accept `{ "outcome": "success" }` or `{ "outcome": "failure" }`. Return the recorded result. |
+| `GET /api/me/bookings` | Signed in | List the user's bookings and tickets. |
+
+Use 400 for invalid input, 401 for a missing or invalid token, 404 for missing or inaccessible bookings and 409 for conflicting or expired holds. Refresh the seat map after a conflict.
+
+## How booking works
+
+**A five-minute hold is a saved booking with a deadline.** The database lock lasts only for the short transaction that creates or confirms it. The customer can spend minutes on checkout without keeping a database connection busy.
+
+### Transaction 1 · Reserve all selected seats
+
+1. Validate a nonempty list of distinct seat IDs. Start a transaction using [one checked-out pg client](https://node-postgres.com/features/transactions).
+2. Lock the inventory rows in a consistent order with [FOR UPDATE](https://www.postgresql.org/docs/current/explicit-locking.html). This example assumes integer seat IDs.
+
+   ```sql
+   SELECT seat_id, price_paise, booking_id
+   FROM app.show_seats
+   WHERE show_id = $1 AND seat_id = ANY($2::int[])
+   ORDER BY seat_id
+   FOR UPDATE;
+   ```
+
+3. Check that every requested row exists. After acquiring the locks, read linked bookings in a fresh query. Use the [database clock](https://www.postgresql.org/docs/current/functions-datetime.html) to check the show start and existing holds. If any seat is sold or actively held, roll back the entire request.
+4. Sum the seat prices. Insert a PENDING booking. Set its deadline to the earlier of five minutes from now and the show start. Assign all selected rows to that booking and commit.
+5. Return the deadline to React. Show a countdown. The server decides whether the hold is still valid.
+
+### Transaction 2 · Finish mock payment
+
+1. Lock the user's booking row. If it already has a payment result, return that result and any existing tickets. A double-click must have no extra effect.
+2. Lock the inventory rows still assigned to this booking in seat ID order. Recheck ownership, original seat count, show time and expiry **after** waiting for locks. Reject stale attempts without changing another person's hold.
+3. For simulated success, save the payment, confirm the booking and insert one ticket per seat. For failure, save the failed payment, mark the booking FAILED and clear its seat assignments. Commit these changes together. A failed customer can start a fresh booking.
+4. Roll back on unexpected errors. Always release the connection. This flow assumes an instant in-process mock. Keep network calls outside database transactions if you later integrate a gateway.
+
+## Build order and acceptance checks
+
+| Step | Finish when you can demonstrate this |
+| --- | --- |
+| 1. Catalog | Seed two showtimes for the same film. Search in mixed case and open either seat map. |
+| 2. Auth | Create two test accounts. Guests can search and cannot reserve. |
+| 3. Holds | Race two requests on separate database connections for A1. Exactly one succeeds and the other gets 409. A1 at another show remains available. |
+| 4. Checkout | Pay successfully, refresh and retry payment. Only one payment and one ticket per selected seat exist. Simulated failure releases the seats. |
+| 5. Edge cases | If A2 is held, requesting A1 and A2 leaves A1 free. Expire a hold in test data, reassign it and verify the original user cannot pay. A user cannot read or pay for someone else's booking. |
+| 6. Demo | Open two browser profiles, race for a seat, complete checkout and show the winner's ticket in My bookings. |
+
+## Optional system design exercises
+
+Save each exercise for after the working demo. Run them locally, one at a time.
+
+- **Redis** — Move rate limiting to [local Redis](https://redis.io/docs/latest/operate/oss_and_stack/install/install-stack/docker/) and run two Express instances. Test whether they share a counter. Keep seat correctness in PostgreSQL.
+- **Kafka** — Run [Apache Kafka locally](https://kafka.apache.org/quickstart/). Publish a BookingConfirmed event after commit. Have one consumer print a mock notification and ignore duplicate booking IDs. As a follow-up, investigate how to avoid losing an event if the server crashes between commit and publish.
+- **Elasticsearch and change data capture (CDC)** — Start with [local Elasticsearch](https://www.elastic.co/docs/deploy-manage/deploy/self-managed/local-development-installation-quickstart) and a one-time import of movies. Later, use a local PostgreSQL copy of the catalog → [Debezium](https://debezium.io/documentation/reference/stable/connectors/postgresql.html) → Kafka → a small indexing consumer. Edit a title and measure how long it takes to appear. Fetch current showtimes and seat availability from PostgreSQL. [Supabase Free](https://supabase.com/pricing) excludes managed replication pipelines.
