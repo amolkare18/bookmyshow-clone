@@ -98,8 +98,8 @@ export default function Account() {
         setReady(true)
         if (event === 'SIGNED_OUT') dialog.current?.close()
       }).data.subscription
-    }).catch(() => {
-      setProblem('Sign-in settings are unavailable. Reload to try again.')
+    }).catch(error => {
+      setProblem(error.message || 'Sign-in settings are unavailable. Reload to try again.')
       setReady(true)
     })
     return () => {

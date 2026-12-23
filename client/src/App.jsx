@@ -2,6 +2,7 @@ import SeatPicker from './SeatPicker.jsx'
 import { BookingProvider } from './booking.jsx'
 import { useEffect, useRef, useState } from 'react'
 import Account from './Account.jsx'
+import { apiJson } from './api.js'
 
 function formatDate(value, options) {
   return new Date(value).toLocaleString('en-US', { timeZone: 'Asia/Kolkata', ...options })
@@ -22,12 +23,7 @@ function useCatalog(path) {
   useEffect(() => {
     const controller = new AbortController()
     fetch(path, { signal: controller.signal })
-      .then(async response => {
-        if (!response.ok) throw new Error(response.status === 404
-          ? 'This show is no longer available. Choose another time.'
-          : 'Could not load the catalog.')
-        return response.json()
-      })
+      .then(response => apiJson(response, 'Could not load the catalog.'))
       .then(data => {
         if (!controller.signal.aborted) setResult({ path, data })
       })

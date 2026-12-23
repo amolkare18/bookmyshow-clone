@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import './booking.css'
+import { apiJson } from './api.js'
 
 const BookingContext = createContext(null)
 export const useBooking = () => useContext(BookingContext)
@@ -11,9 +12,7 @@ export async function bookingRequest(token, path, method = 'GET', body) {
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-  const data = await response.json()
-  if (!response.ok) throw new Error(data.error || 'Could not update the booking.')
-  return data
+  return apiJson(response, 'Could not update the booking.')
 }
 
 // Account owns the Supabase session. Both the seat picker and the account
