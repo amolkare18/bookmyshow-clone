@@ -4,24 +4,84 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { once } from 'node:events'
+import { createServer } from 'node:http'
 import { createApp } from '../src/app.js'
+import { configureAuth } from '../src/auth.js'
 import { startLocal } from '../src/db/local.js'
 import { setupDatabase } from '../src/db/setup.js'
 
-let directory, db, server, base
+let directory, db, server, base, authServer, authUrl
+
+// Substitute only the remote Supabase endpoint. The real SDK, middleware,
+// Express routes and PostgreSQL queries run in every test.
+const owner = '00000000-0000-4000-8000-000000000001'
+const visitor = '00000000-0000-4000-8000-000000000002'
+const publishableKey = 'sb_publishable_test'
+
+function fakeAuth(req, res) {
+  res.setHeader('Content-Type', 'application/json')
+  const token = req.headers.authorization
+  if (req.url !== '/auth/v1/user' || req.headers.apikey !== publishableKey) {
+    res.writeHead(404).end('{}')
+  } else if (token === 'Bearer unavailable') {
+    res.writeHead(503).end('{}')
+  } else if (token === 'Bearer owner' || token === 'Bearer visitor') {
+    const id = token === 'Bearer owner' ? owner : visitor
+    res.end(JSON.stringify({ id, email: id + '@example.test', user_metadata: { private: true } }))
+  } else {
+    res.writeHead(401).end('{"message":"Unauthorized"}')
+  }
+}
 
 before(async () => {
   directory = await mkdtemp(join(tmpdir(), 'cinema-test-'))
   db = await startLocal(directory, 55433)
-  server = createApp(db.pool).listen(0, '127.0.0.1')
+  authServer = createServer(fakeAuth).listen(0, '127.0.0.1')
+  await once(authServer, 'listening')
+  authUrl = 'http://127.0.0.1:' + authServer.address().port
+  const supabase = configureAuth({ SUPABASE_URL: authUrl, SUPABASE_PUBLISHABLE_KEY: publishableKey })
+  server = createApp(db.pool, supabase).listen(0, '127.0.0.1')
   await once(server, 'listening')
   base = 'http://127.0.0.1:' + server.address().port + '/api'
 })
 
 after(async () => {
   server?.close()
+  authServer?.close()
   await db?.close()
   if (directory) await rm(directory, { recursive: true })
+})
+
+test('only the project URL and publishable key are returned to the browser', async () => {
+  const config = await (await fetch(base + '/auth/config')).json()
+  assert.deepEqual(config, { url: authUrl, publishableKey })
+  assert.equal(configureAuth({}), null)
+  assert.throws(() => configureAuth({ SUPABASE_URL: authUrl, SUPABASE_PUBLISHABLE_KEY: 'sb_secret_example' }))
+  assert.throws(() => configureAuth({ SUPABASE_URL: 'http://example.org', SUPABASE_PUBLISHABLE_KEY: publishableKey }))
+})
+
+test('missing, malformed and rejected tokens cannot access the account', async () => {
+  for (const authorization of ['', 'Basic owner', 'Bearer invalid']) {
+    const res = await fetch(base + '/me', { headers: { authorization } })
+    assert.equal(res.status, 401)
+    assert.equal(res.headers.get('cache-control'), 'no-store')
+  }
+})
+
+test('each account only sees its own confirmed booking count', async () => {
+  for (const [token, id, confirmedBookings] of [['owner', owner, 1], ['visitor', visitor, 0]]) {
+    const res = await fetch(base + '/me?user_id=' + owner, {
+      headers: { authorization: 'Bearer ' + token },
+    })
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), { id, email: id + '@example.test', confirmedBookings })
+  }
+})
+
+test('an Auth outage fails closed without disclosing a user', async () => {
+  const res = await fetch(base + '/me', { headers: { authorization: 'Bearer unavailable' } })
+  assert.equal(res.status, 503)
+  assert.ok(!(await res.json()).id)
 })
 
 test('running setup again keeps the original 6 shows and 288 seat rows', async () => {

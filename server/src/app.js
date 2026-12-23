@@ -1,8 +1,20 @@
 import express from 'express'
+import { requireUser } from './auth.js'
 
-// The preview is read-only. Later, authenticated routes will handle reservations.
-export function createApp(pool) {
+export function createApp(pool, supabase = null) {
   const app = express()
+
+  app.get('/api/auth/config', (req, res) => {
+    res.set('Cache-Control', 'no-store').json(supabase?.publicConfig ?? null)
+  })
+
+  app.get('/api/me', requireUser(supabase), async (req, res) => {
+    const { rows } = await pool.query(`
+      SELECT count(*)::int AS confirmed
+      FROM app.bookings WHERE user_id = $1 AND status = 'CONFIRMED'
+    `, [req.user.id])
+    res.json({ ...req.user, confirmedBookings: rows[0].confirmed })
+  })
 
   app.get('/api/shows', async (req, res) => {
     const { rows } = await pool.query(`
