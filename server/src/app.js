@@ -1,6 +1,8 @@
 import { catalogRoutes } from './modules/catalog/routes.js'
 import express from 'express'
 import { requireUser } from './auth.js'
+import { bookingRoutes } from './modules/bookings/routes.js'
+import { bookings } from './modules/bookings/service.js'
 
 export function createApp(pool, supabase = null) {
   const app = express()
@@ -18,6 +20,10 @@ export function createApp(pool, supabase = null) {
   })
 
   app.use('/api/shows', catalogRoutes(pool))
+  app.use('/api/bookings', bookingRoutes(pool, supabase))
+  app.get('/api/me/bookings', requireUser(supabase), async (req, res) => {
+    res.json(await bookings(pool, req.user.id))
+  })
 
   app.use((error, req, res, next) => {
     console.error(error.message)
