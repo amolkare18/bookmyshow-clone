@@ -54,7 +54,7 @@ The [local example](../database/local/booking.sql) models one customer purchasin
 
 The `app.seat_availability` view is a saved SQL query. It reports BOOKED for a confirmed booking and HELD for a pending booking whose deadline is in the future. Otherwise it reports AVAILABLE. No timer has to update a row at the exact second a hold expires.
 
-These rules are only part of checkout. A later lesson will lock rows with `FOR UPDATE`, check the hold owner and deadline again, verify the amount and create tickets after successful payment. There is no booking endpoint yet.
+These rules support the [booking flow in Lesson 4](booking.md). That implementation locks rows with `FOR UPDATE`, checks the hold owner and deadline again, calculates the amount and creates tickets after simulated payment.
 
 ## 5. Trace a button click
 

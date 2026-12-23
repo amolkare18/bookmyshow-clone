@@ -32,7 +32,7 @@ ORDER BY sh.starts_at, sh.id;
 
 The list response leaves out the seat maps. [ShowDetails](../client/src/App.jsx) sends `GET /api/shows/<id>` using the selected screening ID. Express loads the synopsis and screening metadata, then queries the existing `app.seat_availability` view. The response includes seat prices in paise and excludes customer and booking IDs. A malformed ID returns 400. A missing or already-started show returns 404.
 
-React displays the available count and divides prices by 100 to show rupees. Switching quickly cancels the previous fetch using `AbortController`. A response for an older selection cannot overwrite the current one. Seat availability is a snapshot. We will check it again inside the booking transaction when reservations are implemented.
+React displays the available count and divides prices by 100 to show rupees. Switching quickly cancels the previous fetch using `AbortController`. A response for an older selection cannot overwrite the current one. Seat availability is a snapshot. The [booking transaction](booking.md) checks it again under row locks when reserving seats.
 
 ## 4. Check whether we need an index
 

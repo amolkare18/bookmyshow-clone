@@ -4,7 +4,7 @@
 
 ## Run the current milestone
 
-Guests can [search by title and view show details](docs/catalog.md), prices and seat maps. With [Supabase configured](docs/authentication.md), users can create an account, sign in, refresh the page, view their confirmed booking count and sign out. Seat reservations and mock checkout are still to come.
+Guests can [search by title and view show details](docs/catalog.md), prices and seat maps. With [Supabase configured](docs/authentication.md), signed-in users can [hold seats and confirm a demo booking](docs/booking.md). My account shows active holds, countdowns and confirmed tickets. All payments are simulated.
 
 Use Node.js 22.13+ and npm. In the project root, run these commands.
 
@@ -14,6 +14,8 @@ npm run dev
 ```
 
 Open [the app](http://127.0.0.1:5173/) once the terminal prints “Movie API ready”. With no configuration it runs a local guest preview. Select **Orbit Nine** at **6 PM**, then **9 PM**. The local fixture books A1 and A2 only for the earlier show. A fresh hosted project starts with all seats available.
+
+To try booking, select green seats and sign in. Press **Hold seats**, then review the countdown in **My account**. Choose **Confirm booking**, **Simulate failure** or **Release seats**. Reloading preserves active holds in the account view.
 
 | Command | What it does |
 | --- | --- |
@@ -161,15 +163,13 @@ Create foreign keys for references. For each show, pre-create one inventory row 
 | `GET /api/shows?title=orbit` | Public | Case-insensitive partial title search. |
 | `GET /api/shows/:id` | Public | One upcoming screening, synopsis, venue and seat map with prices in paise. |
 | `GET /api/shows/:id/seats` | Public | Availability and prices without customer details. |
-
-## Planned API contract
-
-| Method and path | Access | Result |
-| --- | --- | --- |
 | `POST /api/bookings` | Signed in | Accept `{ "showId": 3, "seatIds": [11, 12] }`. Return booking ID, total and expiry. |
-| `GET /api/bookings/:id` | Owner | Restore checkout after refresh or display the confirmed tickets. |
-| `POST /api/bookings/:id/mock-payment` | Owner | Accept `{ "outcome": "success" }` or `{ "outcome": "failure" }`. Return the recorded result. |
-| `GET /api/me/bookings` | Signed in | List the user's bookings and tickets. |
+| `GET /api/bookings/:id` | Owner | Booking status, total, deadline and current seats or confirmed tickets. |
+| `POST /api/bookings/:id/mock-payment` | Owner | Accept `{ "outcome": "success" }` or `{ "outcome": "failure" }`. Repeat calls return the saved result. |
+| `DELETE /api/bookings/:id/hold` | Owner | Release an active hold without a mock payment. |
+| `GET /api/me/bookings` | Signed in | Active holds and confirmed tickets belonging to the caller. |
+
+The client polls the visible seat map every 15 seconds. The transaction rechecks availability under row locks for every reservation. A saved PENDING booking past its deadline is returned as EXPIRED. Released holds and failed demo payments free the seats. Only success issues tickets.
 
 Use 400 for invalid input, 401 for a missing or invalid token, 404 for missing or inaccessible bookings and 409 for conflicting or expired holds. Refresh the seat map after a conflict.
 
