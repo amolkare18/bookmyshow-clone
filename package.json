@@ -1,0 +1,15 @@
+{
+  "name": "movie-booking",
+  "private": true,
+  "workspaces": ["client", "server"],
+  "engines": { "node": ">=22.13.0" },
+  "scripts": {
+    "dev": "concurrently --kill-others --names api,web \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "db:setup": "npm run db:setup -w server",
+    "test": "npm test -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}
