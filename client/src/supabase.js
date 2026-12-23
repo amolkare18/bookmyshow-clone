@@ -1,7 +1,13 @@
 import { createClient } from '@supabase/supabase-js'
 
-// React and Express use the same project. Only the public settings cross the API.
-export async function loadSupabase() {
+// Share a single SDK instance and token refresh timer across React remounts.
+let clientPromise
+export function loadSupabase() {
+  clientPromise ??= createBrowserClient()
+  return clientPromise
+}
+
+async function createBrowserClient() {
   const response = await fetch('/api/auth/config')
   if (!response.ok) throw new Error('Could not load sign-in settings.')
   const config = await response.json()
