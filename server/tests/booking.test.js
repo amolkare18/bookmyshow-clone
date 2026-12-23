@@ -158,3 +158,52 @@ test('holds end by showtime and a started show cannot be booked', async () => {
   assert.equal((await pay('alice', holdResult.data.id)).status, 409)
   assert.equal((await hold('bob', [seats[11]], other)).status, 409)
 })
+
+test('a ticket insertion error rolls back payment and confirmation together', async () => {
+  const result = await hold('alice', [seats[12]])
+  assert.equal(result.status, 201)
+  await db.pool.query(`
+    CREATE FUNCTION app.fail_ticket_test() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'Intentional ticket failure in isolated test'; END;
+    $$;
+    CREATE TRIGGER fail_ticket_test BEFORE INSERT ON app.tickets
+    FOR EACH ROW EXECUTE FUNCTION app.fail_ticket_test();
+  `)
+  try {
+    assert.equal((await pay('alice', result.data.id)).status, 500)
+    assert.equal((await request('alice', '/bookings/' + result.data.id)).data.status, 'PENDING')
+    assert.equal((await db.pool.query('SELECT id FROM app.payments WHERE booking_id=$1', [result.data.id])).rowCount, 0)
+    assert.equal((await db.pool.query('SELECT id FROM app.tickets WHERE booking_id=$1', [result.data.id])).rowCount, 0)
+  } finally {
+    await db.pool.query('DROP TRIGGER fail_ticket_test ON app.tickets; DROP FUNCTION app.fail_ticket_test()')
+  }
+  assert.equal((await pay('alice', result.data.id)).data.status, 'CONFIRMED')
+})
+
+test('confirmation checks expiry again after waiting for seat locks', async () => {
+  const result = await hold('alice', [seats[13]])
+  const gate = await db.pool.connect()
+  let payment
+  try {
+    await gate.query('BEGIN')
+    await gate.query('SELECT 1 FROM app.show_seats WHERE show_id=$1 AND seat_id=$2 FOR UPDATE', [show, seats[13]])
+    await db.pool.query("UPDATE app.bookings SET expires_at=clock_timestamp()+interval '1 second' WHERE id=$1", [result.data.id])
+    payment = pay('alice', result.data.id)
+    let waiting = 0
+    const deadline = Date.now() + 5000
+    while (!waiting && Date.now() < deadline) {
+      await delay(10)
+      waiting = (await db.pool.query(`
+        SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock'
+        AND query LIKE '%app.show_seats WHERE booking_id%FOR UPDATE%'
+      `)).rowCount
+    }
+    assert.equal(waiting, 1)
+    await delay(1100)
+  } finally {
+    await gate.query('ROLLBACK')
+    gate.release()
+  }
+  assert.equal((await payment).status, 409)
+  assert.equal((await hold('bob', [seats[13]])).status, 201)
+})
