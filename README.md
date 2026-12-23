@@ -171,6 +171,10 @@ Create foreign keys for references. For each show, pre-create one inventory row 
 
 The client polls the visible seat map every 15 seconds. The transaction rechecks availability under row locks for every reservation. A saved PENDING booking past its deadline is returned as EXPIRED. Released holds and failed demo payments free the seats. Only success issues tickets.
 
+All API requests share a limit of **120 per minute per connection IP**. Booking POST and DELETE requests also share a limit of **20 per minute per verified user**. Excess requests return HTTP 429 with a wait message and `Retry-After`. Read [Lesson 5](docs/rate-limiting.md) for the middleware order, tests and limitations.
+
+The counters are in memory and reset when Express restarts. Tabs on this Mac share the IP allowance. Supabase applies its own limits to signup and password login.
+
 Use 400 for invalid input, 401 for a missing or invalid token, 404 for missing or inaccessible bookings and 409 for conflicting or expired holds. Refresh the seat map after a conflict.
 
 ## How booking works
