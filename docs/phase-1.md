@@ -83,6 +83,6 @@ Run `npm test`. The [tests](../server/tests/database.test.js) try to issue a dup
 
 The [local launcher](../server/src/db/local.js) runs PostgreSQL on loopback port 55432. Tests use 55433. Locally a [minimal auth.users table](../database/local/identity.sql) supplies a fictional ID to exercise foreign keys. This provides no sign-in functionality.
 
-For a **new dedicated Supabase project**, stop the local dev server. Copy `server/.env.example` to `server/.env`, then set `DATABASE_URL` to the project's [PostgreSQL connection URI](https://supabase.com/docs/guides/database/connecting-to-postgres). Keep the connection string private and use a secure connection. Leave the `app` schema outside the exposed Data API schemas.
+For a new Supabase project, follow [Lesson 2](authentication.md) to configure the database, secure connection and Auth. Leave the `app` schema outside the exposed Data API schemas.
 
 Run `npm run db:setup` once, then `npm run dev`. The [installer](../server/src/db/setup.js) uses Supabase's real `auth.users` table and skips **both** local fixtures. All seats start free there. Setup creates the initial schema and sample shows in a single transaction. It does not copy local data or automatically apply future schema revisions.

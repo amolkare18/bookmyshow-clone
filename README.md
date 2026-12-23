@@ -4,7 +4,7 @@
 
 ## Run the current milestone
 
-The working app is a **read-only seat preview**. It uses a local PostgreSQL server and sample data. Signup, search, real seat holds and mock checkout are future steps.
+Guests can browse showtimes and compare seat maps. With [Supabase configured](docs/authentication.md), users can create an account, sign in, refresh the page, view their confirmed booking count and sign out. Seat reservations, title search and mock checkout are still to come.
 
 Use Node.js 22.13+ and npm. In the project root, run these commands.
 
@@ -13,16 +13,16 @@ npm ci
 npm run dev
 ```
 
-Open [the preview](http://127.0.0.1:5173/) once the terminal prints “Movie API ready”. Select **Orbit Nine** at **6 PM**, then **9 PM**. A1 and A2 change from booked to available. The same physical chairs belong to two different screenings.
+Open [the app](http://127.0.0.1:5173/) once the terminal prints “Movie API ready”. With no configuration it runs a local guest preview. Select **Orbit Nine** at **6 PM**, then **9 PM**. The local fixture books A1 and A2 only for the earlier show. A fresh hosted project starts with all seats available.
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Starts local PostgreSQL, Express and Vite. First launch creates the schema and sample data. Stop with Ctrl+C. |
+| `npm run dev` | Starts Express and Vite. With no database URL it also starts and initializes local PostgreSQL. Stop with Ctrl+C. |
 | `npm run db:setup` | Installs the initial schema once and prints table counts. Stop the dev server before running this separately. |
 | `npm test` | Runs integration tests in a separate temporary PostgreSQL instance. |
 | `npm run build` | Builds the React app into `client/dist/`. |
 
-No account, Docker or separate database installation is needed on a supported development machine. Local data stays in the ignored `server/.local/` directory. The setup command skips an existing installation, so the sample date stays fixed. An absent `server/.env` is expected for the local demo.
+Local data stays in the ignored `server/.local/` directory. The setup command skips an existing installation, so the sample date stays fixed. To use hosted Auth and PostgreSQL, follow [Lesson 2](docs/authentication.md) and run `npm run db:setup` before starting the server.
 
 **[Step-by-step walkthrough and database diagram](docs/phase-1.md)** · [Catalog SQL](database/migrations/001_catalog.sql) · [Booking SQL](database/migrations/002_booking.sql) · [Tests](server/tests/database.test.js)
 
@@ -88,8 +88,8 @@ The [built-in mail service](https://supabase.com/docs/guides/auth/auth-smtp) onl
 ### Access rules
 
 - React gets the Supabase URL and publishable key. Keep the database connection string in the server's ignored `.env` file. Use the [session pooler](https://supabase.com/docs/guides/database/connecting-to-postgres) if you need IPv4.
-- Express should [verify the access token](https://supabase.com/docs/guides/auth/jwts) with `supabase.auth.getClaims(token)`. Use the verified `sub` as the user ID. Scope every booking read and payment to that user.
-- Use a private database schema for app tables. Since Express uses SQL directly, [disable the Supabase Data API](https://supabase.com/docs/guides/api/securing-your-api) in this dedicated project to prevent clients bypassing the booking logic.
+- Express verifies the access token with [supabase.auth.getUser(token)](https://supabase.com/docs/reference/javascript/auth-getuser). The returned user ID scopes the account query.
+- Keep `app` private and outside the [Data API's exposed schemas](https://supabase.com/docs/guides/api/securing-your-api). The browser only needs the Supabase Auth endpoints and Express.
 - Use parameterized SQL. Read prices from the database. Only accept a show ID, selected seat IDs and, on the demo payment route, a simulated outcome.
 
 ## Proposed project directory
@@ -148,9 +148,18 @@ Create foreign keys for references. For each show, pre-create one inventory row 
 
 **Availability comes from the linked booking.** An unassigned seat, a failed booking or a pending booking past its deadline means available. An unexpired pending booking means held. A confirmed booking means sold. Return expired pending bookings as EXPIRED in the API. This removes the need for a background cleanup job. Reassigning expired seats must never let the prior booking confirm.
 
+## Current API
+
+| Method and path | Access | Result |
+| --- | --- | --- |
+| `GET /api/auth/config` | Public | Project URL and publishable key, or null in the local guest preview. |
+| `GET /api/me` | Bearer JWT | Verified ID, email and number of confirmed bookings belonging to the caller. |
+| `GET /api/shows` | Public | All sample screenings, including past dates. |
+| `GET /api/shows/:id/seats` | Public | Availability and prices without customer details. |
+
 ## Planned API contract
 
-The current preview implements two GET routes. `/api/shows` returns the entire sample schedule, including past screenings. Date and title filtering come later. `/api/shows/:id/seats` returns the current seat map.
+Date and title filtering come later, along with the remaining booking routes.
 
 | Method and path | Access | Result |
 | --- | --- | --- |
