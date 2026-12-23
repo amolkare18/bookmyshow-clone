@@ -1,0 +1,50 @@
+button.primary {
+  background: var(--red);
+  border-color: var(--red);
+  color: white;
+  padding: 10px 22px;
+  margin: 0;
+}
+button.primary:hover { background: #b62140 }
+button:disabled { opacity: .65; cursor: wait }
+.account {
+  width: min(410px, 92vw);
+  border: none;
+  border-radius: 20px;
+  padding: 32px;
+  color: #202029;
+  box-shadow: 0 16px 80px #15142532;
+}
+.account::backdrop { background: #13142380; backdrop-filter: blur(3px) }
+.account .ticket { display: block; margin-bottom: 22px }
+.account h2 { font-size: 25px }
+.account .close {
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  border: 0;
+  font-size: 24px;
+  font-weight: 400;
+  color: var(--soft);
+}
+.account .close:hover { background: #f7f7f8 }
+.account label { display: block; font-size: 14px; font-weight: 600; margin: 16px 0 0 }
+.account input {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  font-family: inherit;
+  font-size: 16px;
+  margin-top: 6px;
+  border-radius: 9px;
+  border: 1px solid #c9c9d3;
+}
+.account input:focus { outline: 2px solid var(--red); outline-offset: 1px }
+.account .primary { width: 100%; padding: 13px; font-size: 15px; margin-top: 24px }
+.account [role="alert"] { color: #ab1731; margin: 14px 0 0 }
+.account [role="status"] { color: #116b58 }
+.account-email { overflow-wrap: anywhere }
+.switch-mode { text-align: center; margin-top: 17px; font-size: 14px; color: var(--soft) }
+.switch-mode button { padding: 4px; margin: 0; color: var(--red); background: transparent; border: none; font-size: inherit }
+.switch-mode button:hover { text-decoration: underline }
+.count { display: flex; justify-content: space-between; padding-top: 16px; border-top: 1px solid var(--line) }

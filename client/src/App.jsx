@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import Account from './Account.jsx'
 
 function formatDate(value, options) {
   return new Date(value).toLocaleString('en-US', { timeZone: 'Asia/Kolkata', ...options })
@@ -65,7 +66,7 @@ function SeatMap({ show }) {
   )
 }
 
-export default function App() {
+function Schedule() {
   const { data: shows, error } = usePreview('/api/shows')
   const [selected, setSelected] = useState(null)
   if (error) return <p role="alert">Cannot load shows. Check that the API is running, then reload.</p>
@@ -76,43 +77,49 @@ export default function App() {
   const movies = Object.values(Object.groupBy(shows, show => show.movie_id))
   return (
     <>
+      <div className="venue">
+        <h1>{current.cinema_name}</h1>
+        <span>{formatDate(current.starts_at, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+      </div>
+      <div className="layout">
+        <section aria-label="Movie showtimes">
+          {movies.map(group => {
+            const movie = group[0]
+            return (
+              <article key={movie.movie_id}>
+                <div aria-hidden="true" className="poster" data-title={movie.title} />
+                <div>
+                  <h2>{movie.title}</h2>
+                  <p>{movie.language} · {movie.duration_minutes} min</p>
+                  {group.map(show => (
+                    <button key={show.id} aria-pressed={current.id === show.id}
+                      aria-label={movie.title + ' at ' + time(show.starts_at)}
+                      onClick={() => setSelected(show)}>
+                      {time(show.starts_at)}
+                    </button>
+                  ))}
+                </div>
+              </article>
+            )
+          })}
+        </section>
+        <section className="map" aria-label="Seat availability" aria-live="polite">
+          <SeatMap key={current.id} show={current} />
+        </section>
+      </div>
+      <footer>Choose a showtime to compare seats. This preview doesn’t reserve tickets.</footer>
+    </>
+  )
+}
+
+export default function App() {
+  return (
+    <>
       <header>
         <strong><span className="ticket" aria-hidden="true">★</span>Showtime</strong>
-        <span>Seat preview</span>
+        <Account />
       </header>
-      <main>
-        <div className="venue">
-          <h1>{current.cinema_name}</h1>
-          <span>{formatDate(current.starts_at, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
-        </div>
-        <div className="layout">
-          <section aria-label="Movie showtimes">
-            {movies.map(group => {
-              const movie = group[0]
-              return (
-                <article key={movie.movie_id}>
-                  <div aria-hidden="true" className="poster" data-title={movie.title} />
-                  <div>
-                    <h2>{movie.title}</h2>
-                    <p>{movie.language} · {movie.duration_minutes} min</p>
-                    {group.map(show => (
-                      <button key={show.id} aria-pressed={current.id === show.id}
-                        aria-label={movie.title + ' at ' + time(show.starts_at)}
-                        onClick={() => setSelected(show)}>
-                        {time(show.starts_at)}
-                      </button>
-                    ))}
-                  </div>
-                </article>
-              )
-            })}
-          </section>
-          <section className="map" aria-label="Seat availability" aria-live="polite">
-            <SeatMap key={current.id} show={current} />
-          </section>
-        </div>
-        <footer>Choose a showtime to compare seats. This preview doesn’t reserve tickets.</footer>
-      </main>
+      <main><Schedule /></main>
     </>
   )
 }

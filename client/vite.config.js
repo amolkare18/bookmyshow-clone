@@ -7,6 +7,8 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
+    // Keep local database files outside Vite's allowed workspace.
+    fs: { allow: ['.', '../node_modules'] },
     proxy: { '/api': 'http://127.0.0.1:3000' },
   },
 })
