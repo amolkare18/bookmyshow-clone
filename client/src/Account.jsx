@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { loadAccount, loadSupabase } from './supabase.js'
+import { BookingList, bookingRequest, useBooking } from './booking.jsx'
 import './account.css'
 
-function AuthForm({ supabase }) {
+function AuthForm({ supabase, onSuccess }) {
   const [signup, setSignup] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -29,6 +30,8 @@ function AuthForm({ supabase }) {
         form.reset()
         setSignup(false)
         setMessage('Check your inbox for a confirmation link before signing in.')
+      } else {
+        onSuccess()
       }
     } catch {
       setError('Could not reach Supabase. Check your connection and try again.')
@@ -67,13 +70,17 @@ function AuthForm({ supabase }) {
 
 export default function Account() {
   const dialog = useRef(null)
-  const [open, setOpen] = useState(false)
+  const { accountOpen: open, setAccountOpen: setOpen, token, setToken, revision } = useBooking()
   const [supabase, setSupabase] = useState(null)
   const [ready, setReady] = useState(false)
-  const [token, setToken] = useState(null)
   const [profile, setProfile] = useState(null)
   const [problem, setProblem] = useState('')
   const [retry, setRetry] = useState(0)
+
+  useEffect(() => {
+    if (open) dialog.current.showModal()
+    else dialog.current.close()
+  }, [open])
 
   // Supabase restores a saved session on reload and refreshes short-lived JWTs.
   useEffect(() => {
@@ -102,20 +109,21 @@ export default function Account() {
   }, [])
 
   useEffect(() => {
-    if (!token) {
+    if (!token || !open) {
       setProfile(null)
       return
     }
     const controller = new AbortController()
     setProblem('')
-    setProfile(null)
-    loadAccount(token, controller.signal)
-      .then(setProfile)
+    Promise.all([loadAccount(token, controller.signal), bookingRequest(token, 'me/bookings')])
+      .then(([account, records]) => {
+        if (!controller.signal.aborted) setProfile({ ...account, records, token })
+      })
       .catch(error => {
         if (!controller.signal.aborted) setProblem(error.message)
       })
     return () => controller.abort()
-  }, [token, retry])
+  }, [token, retry, open, revision])
 
   async function signOut() {
     try {
@@ -130,7 +138,7 @@ export default function Account() {
   return (
     <>
       <button className="primary account-button" disabled={!ready}
-        onClick={() => { setOpen(true); dialog.current.showModal() }}>
+        onClick={() => setOpen(true)}>
         {!ready ? 'Loading…' : !supabase ? 'Guest preview' : token ? 'My account' : 'Sign in'}
       </button>
       <dialog className="account" ref={dialog} aria-labelledby="account-title" onClose={() => setOpen(false)}>
@@ -142,18 +150,19 @@ export default function Account() {
             <p>{problem || 'Connect Supabase in server/.env to enable accounts. You can still browse every show.'}</p>
           </>
         ) : !token ? (
-          <AuthForm supabase={supabase} />
+          <AuthForm supabase={supabase} onSuccess={() => setOpen(false)} />
         ) : (
           <>
-            <h2 id="account-title">My account</h2>
-            {profile && <>
+            <h2 id="account-title">My bookings</h2>
+            {profile?.token === token && <>
               <p className="account-email">{profile.email}</p>
               <div className="count">Confirmed bookings <b>{profile.confirmedBookings}</b></div>
+              <BookingList records={profile.records} />
             </>}
-            {!profile && !problem && <p role="status">Verifying your account…</p>}
+            {profile?.token !== token && !problem && <p role="status">Loading your bookings…</p>}
             {problem && <p role="alert">{problem}</p>}
-            {!profile && problem && <button onClick={() => setRetry(retry + 1)}>Try again</button>}
-            <button className="primary" onClick={signOut}>Sign out</button>
+            {problem && <button onClick={() => setRetry(retry + 1)}>Try again</button>}
+            <button className="signout" onClick={signOut}>Sign out</button>
           </>
         ))}
       </dialog>

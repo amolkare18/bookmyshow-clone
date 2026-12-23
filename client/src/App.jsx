@@ -1,3 +1,5 @@
+import SeatPicker from './SeatPicker.jsx'
+import { BookingProvider } from './booking.jsx'
 import { useEffect, useRef, useState } from 'react'
 import Account from './Account.jsx'
 
@@ -60,34 +62,6 @@ function Search({ value, onChange }) {
   )
 }
 
-function SeatMap({ seats }) {
-  const rows = Object.groupBy(seats, seat => seat.row_label)
-  return (
-    <>
-      <div className="screen">Screen</div>
-      <div className="seats">
-        {Object.entries(rows).map(([label, row]) => (
-          <div className="row" key={label}>
-            <b>{label}</b>
-            {row.map(seat => (
-              <span key={seat.seat_id} className={'chair ' + seat.availability}
-                aria-label={label + seat.seat_number + ' ' + seat.availability}>
-                {seat.seat_number}
-              </span>
-            ))}
-            <small>₹{row[0].price_paise / 100}</small>
-          </div>
-        ))}
-      </div>
-      <div className="legend">
-        <span><i className="AVAILABLE" />Available</span>
-        <span><i className="HELD" />Held</span>
-        <span><i className="BOOKED" />Booked</span>
-      </div>
-    </>
-  )
-}
-
 function CatalogError({ error, retry }) {
   return <div role="alert"><p>{error}</p><button onClick={retry}>Try again</button></div>
 }
@@ -97,26 +71,8 @@ function ShowDetails({ id }) {
   if (error) return <CatalogError error={error} retry={retry} />
   if (!show) return <p role="status">Loading show details…</p>
 
-  const { seats } = show
-  const available = seats.filter(seat => seat.availability === 'AVAILABLE').length
-  const prices = seats.map(seat => seat.price_paise / 100)
-  const lowest = Math.min(...prices)
-  const highest = Math.max(...prices)
-  return (
-    <>
-      <div className="summary">
-        <h2>{show.title}</h2>
-        <span>{available} of {seats.length} available</span>
-      </div>
-      <p className="show-info">
-        <span>{show.screen_name} · {time(show.starts_at)} IST</span>
-        <span>{show.language} · {show.duration_minutes} min</span>
-        {seats.length > 0 && <span>₹{lowest}{highest > lowest && '–₹' + highest}</span>}
-      </p>
-      <p className="synopsis">{show.synopsis}</p>
-      {seats.length ? <SeatMap seats={seats} /> : <p>No seat map available.</p>}
-    </>
-  )
+  if (!show.seats.length) return <p>No seat map available.</p>
+  return <SeatPicker key={id} show={show} />
 }
 
 function Schedule({ query, clear }) {
@@ -169,7 +125,7 @@ function Schedule({ query, clear }) {
           <ShowDetails id={current.id} />
         </section>
       </div>
-      <footer>Choose a showtime to compare seats. This preview doesn’t reserve tickets.</footer>
+      <footer>Seats are reserved only after you hold them. All payments are simulated.</footer>
     </>
   )
 }
@@ -186,13 +142,13 @@ export default function App() {
   }, [input])
 
   return (
-    <>
+    <BookingProvider>
       <header>
         <strong><span className="ticket" aria-hidden="true">★</span>Showtime</strong>
         <Search value={input} onChange={setInput} />
         <Account />
       </header>
       <main><Schedule query={query} clear={() => setInput('')} /></main>
-    </>
+    </BookingProvider>
   )
 }
