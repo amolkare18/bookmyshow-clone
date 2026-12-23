@@ -153,3 +153,66 @@ test('a held seat becomes available after expiry without a cleanup job', async (
     client.release()
   }
 })
+
+test('case-insensitive partial title search returns both showtimes in order', async () => {
+  const response = await fetch(base + '/shows?title=%20BiT%20')
+  assert.equal(response.status, 200)
+  const shows = await response.json()
+  assert.deepEqual(shows.map(show => show.title), ['Orbit Nine', 'Orbit Nine'])
+  assert.ok(shows[0].starts_at < shows[1].starts_at)
+  assert.equal(shows[0].movie_id, shows[1].movie_id)
+  assert.notEqual(shows[0].id, shows[1].id)
+  assert.ok(!('seats' in shows[0]))
+})
+
+test('blank search browses all shows, absent titles and wildcard characters return no hits', async () => {
+  const shows = await (await fetch(base + '/shows?title=++')).json()
+  assert.equal(shows.length, 6)
+  assert.ok(shows.every((s, i) => !i || s.starts_at >= shows[i - 1].starts_at))
+  for (const title of ['missing', '%', '_', '!', "O'Brien"]) {
+    const result = await fetch(base + '/shows?title=' + encodeURIComponent(title))
+    assert.equal(result.status, 200)
+    assert.deepEqual(await result.json(), [])
+  }
+})
+
+test('invalid search and detail parameters return 400', async () => {
+  for (const suffix of ['?title=a&title=b', '?title=%00', '?title=' + 'x'.repeat(101),
+    '/0', '/1.2', '/abc', '/2147483648']) {
+    assert.equal((await fetch(base + '/shows' + suffix)).status, 400)
+  }
+  assert.equal((await fetch(base + '/shows/999')).status, 404)
+})
+
+test('one show returns its movie, venue, prices and seats without customer information', async () => {
+  const [first, later] = await (await fetch(base + '/shows?title=orbit+nine')).json()
+  const details = await (await fetch(base + '/shows/' + first.id)).json()
+  const { synopsis, seats, ...summary } = details
+  assert.deepEqual(summary, first)
+  assert.match(synopsis, /moon/)
+  assert.equal(summary.cinema_name, 'Regal Cinemas')
+  assert.equal(summary.screen_name, 'Screen 1')
+  assert.equal(summary.duration_minutes, 134)
+  assert.equal(summary.language, 'English')
+  assert.equal(seats.length, 48)
+  assert.deepEqual([...new Set(seats.map(s => s.price_paise))], [20000, 30000])
+  assert.equal(seats[0].availability, 'BOOKED')
+  assert.ok(seats.every(s => !('booking_id' in s) && !('user_id' in s)))
+  const other = await (await fetch(base + '/shows/' + later.id)).json()
+  assert.equal(other.seats[0].availability, 'AVAILABLE')
+})
+
+test('a past screening is excluded from search and upcoming show details', async () => {
+  const { rows: [past] } = await db.pool.query(`
+    INSERT INTO app.shows (movie_id, screen_id, language, starts_at)
+    SELECT movie_id, screen_id, language, now() - interval '1 hour'
+    FROM app.shows LIMIT 1 RETURNING id
+  `)
+  try {
+    const shows = await (await fetch(base + '/shows')).json()
+    assert.equal(shows.length, 6)
+    assert.equal((await fetch(base + '/shows/' + past.id)).status, 404)
+  } finally {
+    await db.pool.query('DELETE FROM app.shows WHERE id = $1', [past.id])
+  }
+})
