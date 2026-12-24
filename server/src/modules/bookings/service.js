@@ -108,6 +108,8 @@ export async function finishBooking(pool, userId, id, outcome) {
         INSERT INTO app.tickets (booking_id, show_id, seat_id)
         SELECT booking_id, show_id, seat_id FROM app.show_seats WHERE booking_id = $1
       `, [id])
+      // A separate worker can only see this event after the tickets commit.
+      await db.query('INSERT INTO app.booking_outbox (booking_id) VALUES ($1)', [id])
     } else {
       if (outcome === 'release') {
         await db.query('UPDATE app.bookings SET expires_at = statement_timestamp() WHERE id = $1', [id])

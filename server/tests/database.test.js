@@ -85,7 +85,11 @@ test('an Auth outage fails closed without disclosing a user', async () => {
 })
 
 test('running setup again keeps the original 6 shows and 288 seat rows', async () => {
+  // Emulate a pre-Kafka installation in this disposable database.
+  await db.pool.query('DROP TABLE app.booking_outbox')
   await setupDatabase(db.pool, { local: true })
+  await setupDatabase(db.pool, { local: true })
+  assert.equal((await db.pool.query('SELECT * FROM app.booking_outbox')).rowCount, 0)
   const { rows } = await db.pool.query('SELECT show_id, count(*)::int AS seats FROM app.show_seats GROUP BY show_id')
   assert.equal(rows.length, 6)
   assert.ok(rows.every(row => row.seats === 48))

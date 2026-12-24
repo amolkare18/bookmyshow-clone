@@ -46,6 +46,11 @@ const hold = (user, seatIds, showId = show) => request(user, '/bookings', { show
 const pay = (user, id, outcome = 'success') => request(user, '/bookings/' + id + '/mock-payment', { outcome })
 const release = (user, id) => request(user, '/bookings/' + id + '/hold', undefined, 'DELETE')
 
+async function outbox(id) {
+  const { rows } = await db.pool.query('SELECT * FROM app.booking_outbox WHERE booking_id=$1', [id])
+  return rows
+}
+
 test('authentication, input validation and screen membership are required', async () => {
   assert.equal((await hold(null, [seats[0]])).status, 401)
   for (const ids of [[], [seats[0], seats[0]], [-1], ['1'], null, [seats[0], 999999]]) {
@@ -108,6 +113,7 @@ test('server prices, owner-only access and concurrent confirmation retries', asy
   assert.equal(status, 201)
   assert.equal(data.total_paise, 50000)
   assert.equal(data.status, 'PENDING')
+  assert.deepEqual(await outbox(data.id), [])
   const duration = Date.parse(data.expires_at) - Date.parse(data.server_time)
   assert.ok(duration <= 300000 && duration > 295000)
   assert.equal((await request('bob', '/bookings/' + data.id)).status, 404)
@@ -123,6 +129,10 @@ test('server prices, owner-only access and concurrent confirmation retries', asy
   assert.deepEqual(results[0].data.seats, results[1].data.seats)
   assert.equal((await db.pool.query('SELECT id FROM app.payments WHERE booking_id=$1', [data.id])).rowCount, 1)
   assert.equal((await db.pool.query('SELECT id FROM app.tickets WHERE booking_id=$1', [data.id])).rowCount, 2)
+  const events = await outbox(data.id)
+  assert.equal(events.length, 1)
+  assert.equal(events[0].published_at, null)
+  assert.equal(events[0].notified_at, null)
   assert.equal((await hold('bob', [seats[6]])).status, 409)
   assert.equal((await request('alice', '/bookings/' + data.id)).data.status, 'CONFIRMED')
   assert.ok((await request('alice', '/me/bookings')).data.some(b => b.id === data.id))
@@ -136,6 +146,8 @@ test('failure and voluntary release free chairs for another user', async () => {
   assert.equal(second.status, 201)
   assert.equal((await release('bob', second.data.id)).data.status, 'EXPIRED')
   assert.equal((await pay('bob', second.data.id)).status, 409)
+  assert.deepEqual(await outbox(first.data.id), [])
+  assert.deepEqual(await outbox(second.data.id), [])
   assert.equal((await hold('alice', [seats[7]])).status, 201)
 })
 
@@ -147,6 +159,7 @@ test('an expired owner cannot reclaim a chair after reassignment', async () => {
   const second = await hold('bob', [seats[8]])
   assert.equal(second.status, 201)
   assert.equal((await pay('alice', first.data.id)).status, 409)
+  assert.deepEqual(await outbox(first.data.id), [])
   assert.equal((await request('alice', '/bookings/' + first.data.id)).data.status, 'EXPIRED')
   assert.equal((await pay('bob', second.data.id)).data.status, 'CONFIRMED')
   assert.equal((await hold('bob', [seats[9]])).status, 201)
@@ -176,6 +189,7 @@ test('a ticket insertion error rolls back payment and confirmation together', as
     assert.equal((await request('alice', '/bookings/' + result.data.id)).data.status, 'PENDING')
     assert.equal((await db.pool.query('SELECT id FROM app.payments WHERE booking_id=$1', [result.data.id])).rowCount, 0)
     assert.equal((await db.pool.query('SELECT id FROM app.tickets WHERE booking_id=$1', [result.data.id])).rowCount, 0)
+    assert.deepEqual(await outbox(result.data.id), [])
   } finally {
     await db.pool.query('DROP TRIGGER fail_ticket_test ON app.tickets; DROP FUNCTION app.fail_ticket_test()')
   }
