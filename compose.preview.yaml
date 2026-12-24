@@ -1,0 +1,28 @@
+# Standalone guest demo for a fresh clone. No Supabase files or accounts needed.
+name: bookmyshow-preview
+services:
+  app:
+    build: .
+    init: true
+    environment:
+      DATABASE_URL: postgresql://postgres:preview-only@db:5432/postgres
+    ports:
+      - "127.0.0.1:5174:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: preview-only
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./database:/demo:ro
+      - ./docker/preview.sql:/docker-entrypoint-initdb.d/preview.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

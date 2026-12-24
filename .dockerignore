@@ -1,0 +1,19 @@
+# Allow only build inputs. Local DB files, certificates and credentials stay out.
+**
+!package.json
+!package-lock.json
+!client/package.json
+!client/index.html
+!client/vite.config.js
+!client/src/**
+!server/package.json
+!server/scripts/setup.js
+!server/src/**
+!database/**
+**/.env*
+**/.local
+**/node_modules
+**/dist
+**/*.key
+**/*.pem
+**/*.crt

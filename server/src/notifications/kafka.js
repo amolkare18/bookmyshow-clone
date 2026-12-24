@@ -1,7 +1,10 @@
 import { Admin, Consumer, Producer, stringDeserializers, stringSerializers } from '@platformatic/kafka'
 
 export const bookingTopic = process.env.KAFKA_TOPIC || 'bookmyshow.booking-confirmed.v1'
-export const broker = { bootstrapBrokers: ['127.0.0.1:9092'], retries: 2, timeout: 5000 }
+export const broker = {
+  bootstrapBrokers: [process.env.KAFKA_BROKER || '127.0.0.1:9092'],
+  retries: 2, timeout: 5000,
+}
 
 export async function ensureTopic(topic) {
   const admin = new Admin({ ...broker, clientId: 'bookmyshow-setup' })
