@@ -22,6 +22,8 @@ To try booking, select green seats and sign in. Press **Hold seats**, then revie
 | `npm run dev` | Starts Express and Vite. With no database URL it also starts and initializes local PostgreSQL. Stop with Ctrl+C. |
 | `npm run db:setup` | Installs the initial schema once and prints table counts. Stop the dev server before running this separately. |
 | `npm test` | Runs integration tests in a separate temporary PostgreSQL instance. |
+| `npm run redis` | Starts an optional, temporary Redis on loopback port 6380. Requires a local Redis installation. |
+| `npm run test:redis` | Tests two Express servers against that running Redis. See [Lesson 6](docs/redis.md). |
 | `npm run build` | Builds the React app into `client/dist/`. |
 
 Local data stays in the ignored `server/.local/` directory. To use hosted Auth and PostgreSQL, follow [Lesson 2](docs/authentication.md) and run `npm run db:setup` before starting the server.
@@ -76,7 +78,8 @@ All three modules use the pool. Express routes handle the service routing in you
 | Layer | Use | Reason |
 | --- | --- | --- |
 | Frontend | React, Vite, React Router, JavaScript, CSS | Use React state for the selected seats and browser fetch for API calls. |
-| Backend | Node.js LTS, Express, Zod, express-rate-limit | One server for JSON endpoints, input validation and in-memory rate limiting. |
+| Backend | Node.js, Express, express-rate-limit | JSON endpoints, input validation and per-process rate limits by default. |
+| Shared counters | Optional Redis, @redis/client, rate-limit-redis | Enforce the same allowance across Express instances. |
 | Authentication | Supabase Auth, @supabase/supabase-js | The SDK manages the browser session. Express verifies the JWT. |
 | Database | Supabase PostgreSQL, node-postgres (`pg`), SQL files | Learn joins, constraints, transactions and row locks directly. |
 | Search | PostgreSQL `ILIKE` | Case-insensitive partial title matching. Add a [trigram index](https://www.postgresql.org/docs/current/pgtrgm.html) if queries get slow. |
@@ -173,7 +176,7 @@ The client polls the visible seat map every 15 seconds. The transaction rechecks
 
 All API requests share a limit of **120 per minute per connection IP**. Booking POST and DELETE requests also share a limit of **20 per minute per verified user**. Excess requests return HTTP 429 with a wait message and `Retry-After`. Read [Lesson 5](docs/rate-limiting.md) for the middleware order, tests and limitations.
 
-The counters are in memory and reset when Express restarts. Tabs on this Mac share the IP allowance. Supabase applies its own limits to signup and password login.
+By default the counters reset when Express restarts. Set `REDIS_URL` to [share counters across servers](docs/redis.md). Tabs on this Mac share the IP allowance. Supabase applies its own limits to signup and password login.
 
 Use 400 for invalid input, 401 for a missing or invalid token, 404 for missing or inaccessible bookings and 409 for conflicting or expired holds. Refresh the seat map after a conflict.
 
@@ -216,10 +219,10 @@ Use 400 for invalid input, 401 for a missing or invalid token, 404 for missing o
 | 5. Edge cases | If A2 is held, requesting A1 and A2 leaves A1 free. Expire a hold in test data, reassign it and verify the original user cannot pay. A user cannot read or pay for someone else's booking. |
 | 6. Demo | Open two browser profiles, race for a seat, complete checkout and show the winner's ticket in My bookings. |
 
-## Optional system design exercises
+## Phase 2 · System design exercises
 
 Save each exercise for after the working demo. Run them locally, one at a time.
 
-- **Redis** — Move rate limiting to [local Redis](https://redis.io/docs/latest/operate/oss_and_stack/install/install-stack/docker/) and run two Express instances. Test whether they share a counter. Keep seat correctness in PostgreSQL.
+- **Redis (implemented)** — [Run two Express instances with shared counters](docs/redis.md). PostgreSQL still controls seat ownership.
 - **Kafka** — Run [Apache Kafka locally](https://kafka.apache.org/quickstart/). Publish a BookingConfirmed event after commit. Have one consumer print a mock notification and ignore duplicate booking IDs. As a follow-up, investigate how to avoid losing an event if the server crashes between commit and publish.
 - **Elasticsearch and change data capture (CDC)** — Start with [local Elasticsearch](https://www.elastic.co/docs/deploy-manage/deploy/self-managed/local-development-installation-quickstart) and a one-time import of movies. Later, use a local PostgreSQL copy of the catalog → [Debezium](https://debezium.io/documentation/reference/stable/connectors/postgresql.html) → Kafka → a small indexing consumer. Edit a title and measure how long it takes to appear. Fetch current showtimes and seat availability from PostgreSQL. [Supabase Free](https://supabase.com/pricing) excludes managed replication pipelines.

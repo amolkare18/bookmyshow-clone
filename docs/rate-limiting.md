@@ -1,6 +1,6 @@
 **Lesson 5 · Control how often an API can be called**
 
-Our server now returns HTTP 429 when a client sends more requests than its allowance. We use `express-rate-limit` and its memory store, which fits the single Express process in this college project.
+Our server returns HTTP 429 when a client sends more requests than its allowance. By default we use `express-rate-limit` and its memory store, which fits a single Express process.
 
 | Requests | Allowance | Counter belongs to |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ These values are starting choices for our demo. You can change them in [rateLimi
 
 6. **Know what is local to this setup.**
 
-   Counters live in this Node.js process and reset when it restarts. Multiple backend processes would have separate counters. A later Redis exercise can give them a shared store. See the library's [memory-store limitations](https://express-rate-limit.mintlify.app/overview).
+   With the memory store, each Node.js process keeps its own counters and resets them on restart. [Lesson 6](redis.md) shows how to share counters across processes with Redis.
 
    All tabs on this Mac share the connection IP allowance. Vite proxies to Express over loopback, so local browser sessions share that IP too. People behind a shared public IP can likewise share an allowance. Express keeps its default `trust proxy` setting, so a caller cannot choose a new counter simply by changing `X-Forwarded-For`. Deployment behind a proxy needs [configuration matching that proxy](https://expressjs.com/en/guide/behind-proxies/).
 
@@ -62,7 +62,7 @@ These values are starting choices for our demo. You can change them in [rateLimi
 
    Run `npm test`. The [rate-limit tests](../server/tests/rateLimit.test.js) use real HTTP requests and small test allowances. They count calls to test Auth and database substitutes, proving that requests rejected by the IP limiter never reach either service. They also check separate user allowances, refreshed tokens, simultaneous requests and recovery after expiry. The existing PostgreSQL tests continue to cover booking correctness.
 
-   For a manual check with the dev server running, run this command to inspect the headers. Repeated calls to this endpoint consume only the memory counter, without querying PostgreSQL.
+   With the dev server running, use this command to inspect the headers. Each call consumes one IP request without querying PostgreSQL.
 
    ```sh
    curl --include http://127.0.0.1:3000/api/auth/config
