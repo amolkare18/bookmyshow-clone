@@ -1,6 +1,6 @@
 # Lesson 1 · Follow seat A1 through the app
 
-Start with the [run instructions](../README.md#run-the-current-milestone). This lesson covers the project setup and database design. You can explore all of it without a Supabase account.
+Start with the [Docker preview](../README.md#run-with-docker) or [npm instructions](../README.md#run-with-npm). This lesson covers the project setup and database design. You can explore all of it without a Supabase account.
 
 ## 1. Separate the three jobs
 

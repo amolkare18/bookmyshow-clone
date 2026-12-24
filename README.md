@@ -2,9 +2,20 @@
 
 **College project · React + Node.js + PostgreSQL · $0 local demo**
 
-## Run the current milestone
-
 Guests can [search by title and view show details](docs/catalog.md), prices and seat maps. With [Supabase configured](docs/authentication.md), signed-in users can [hold seats and confirm a demo booking](docs/booking.md). My account shows active holds, countdowns and confirmed tickets. All payments are simulated.
+
+## Run with Docker
+
+Open Docker Desktop and run the command for your setup in the project root. Docker builds the React and Node.js code, so these commands also work without a host npm installation.
+
+| Setup | Start | Open |
+| --- | --- | --- |
+| Fresh clone, no credentials | `docker compose -f compose.preview.yaml up --build -d` | [Guest preview](http://127.0.0.1:5174/) with disposable PostgreSQL |
+| Existing Supabase project with `server/.env` and database certificate | `docker compose up --build -d` | [Full app](http://127.0.0.1:5173/) with Redis, Kafka and notifications |
+
+See [Lesson 8 · Docker](docs/docker.md) for first-time setup, status checks, logs and shutdown. Stop the npm dev server before starting the full stack on port 5173.
+
+## Run with npm
 
 Use Node.js 22.22+ and npm. In the project root, run these commands.
 
