@@ -4,6 +4,8 @@
 
 Guests can [search by title and view show details](docs/catalog.md), prices and seat maps. With [Supabase configured](docs/authentication.md), signed-in users can [hold seats and confirm a demo booking](docs/booking.md). My account shows active holds, countdowns and confirmed tickets. All payments are simulated.
 
+**[Follow a booking from search to notification](docs/flow.md)**. The diagrams trace two customers racing for A1, the five-minute hold, checkout, ticket creation and Kafka retries. Each section links to the code that handles it.
+
 ## Run with Docker
 
 Open Docker Desktop and run the command for your setup in the project root. Docker builds the React and Node.js code, so these commands also work without a host npm installation.
