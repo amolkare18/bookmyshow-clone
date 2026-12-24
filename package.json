@@ -2,14 +2,17 @@
   "name": "movie-booking",
   "private": true,
   "workspaces": ["client", "server"],
-  "engines": { "node": ">=22.13.0" },
+  "engines": { "node": ">=22.22.0" },
   "scripts": {
     "dev": "concurrently --kill-others --names api,web \"npm run dev -w server\" \"npm run dev -w client\"",
     "redis": "redis-server --bind 127.0.0.1 --port 6380 --save \"\" --appendonly no",
+    "kafka": "sh server/scripts/kafka.sh",
+    "notifications": "npm run notifications -w server",
     "build": "npm run build -w client",
     "db:setup": "npm run db:setup -w server",
     "test": "npm test -w server",
-    "test:redis": "node --test server/tests/redis.integration.js"
+    "test:redis": "node --test server/tests/redis.integration.js",
+    "test:kafka": "node --test server/tests/kafka.integration.js"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"

@@ -4,10 +4,12 @@
   "type": "module",
   "scripts": {
     "dev": "node --env-file-if-exists=.env src/server.js",
+    "notifications": "node --env-file-if-exists=.env src/notifications/worker.js",
     "db:setup": "node --env-file-if-exists=.env scripts/setup.js",
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {
+    "@platformatic/kafka": "^2.24.0",
     "@redis/client": "^6.4.0",
     "@supabase/supabase-js": "^2.121.0",
     "express": "^5.3.0",
