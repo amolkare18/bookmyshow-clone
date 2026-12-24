@@ -100,7 +100,9 @@ I included a small confirmation step so you can exercise the entire lifecycle. *
 
 For confirmation, the service locks the owner's booking row and then its assigned seats in seat-ID order. After waiting for locks it checks the expiry, showtime and original seat count again. A hold that expired or lost seats cannot confirm. On success, payment insertion, booking confirmation and one ticket per seat commit together.
 
-Repeated confirmation requests lock the same booking. Once it has finished, later requests return the saved result. They cannot create another payment or ticket.
+The same transaction records a single `BookingConfirmed` event in the outbox. A [background worker](kafka.md) publishes it to Kafka after commit. Express can return the tickets while Kafka is offline.
+
+Repeated confirmation requests lock the same booking. Once it has finished, later requests return the saved result. They cannot create another payment, ticket or event.
 
 Sorting seat locks consistently also helps avoid a deadlock. With inconsistent ordering, Alice might hold A1 and wait for A2 while Bob holds A2 and waits for A1. Visiting seat IDs in the same order avoids that cycle for these booking operations. Future features must preserve this locking discipline.
 

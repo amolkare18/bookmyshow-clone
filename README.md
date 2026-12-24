@@ -6,7 +6,7 @@
 
 Guests can [search by title and view show details](docs/catalog.md), prices and seat maps. With [Supabase configured](docs/authentication.md), signed-in users can [hold seats and confirm a demo booking](docs/booking.md). My account shows active holds, countdowns and confirmed tickets. All payments are simulated.
 
-Use Node.js 22.13+ and npm. In the project root, run these commands.
+Use Node.js 22.22+ and npm. In the project root, run these commands.
 
 ```sh
 npm ci
@@ -20,13 +20,18 @@ To try booking, select green seats and sign in. Press **Hold seats**, then revie
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Starts Express and Vite. With no database URL it also starts and initializes local PostgreSQL. Stop with Ctrl+C. |
-| `npm run db:setup` | Installs the initial schema once and prints table counts. Stop the dev server before running this separately. |
+| `npm run db:setup` | Installs the schema, adds the booking outbox to older databases and prints table counts. Stop the dev server before running this separately. |
 | `npm test` | Runs integration tests in a separate temporary PostgreSQL instance. |
 | `npm run redis` | Starts an optional, temporary Redis on loopback port 6380. Requires a local Redis installation. |
 | `npm run test:redis` | Tests two Express servers against that running Redis. See [Lesson 6](docs/redis.md). |
+| `npm run kafka` | Starts a local Kafka broker on port 9092. Requires Kafka 4 on your PATH. |
+| `npm run notifications` | Starts the producer and one mock notification consumer in a separate Node process. See [Lesson 7](docs/kafka.md). |
+| `npm run test:kafka` | Tests duplicate delivery against the running broker and temporary PostgreSQL. |
 | `npm run build` | Builds the React app into `client/dist/`. |
 
 Local data stays in the ignored `server/.local/` directory. To use hosted Auth and PostgreSQL, follow [Lesson 2](docs/authentication.md) and run `npm run db:setup` before starting the server.
+
+**Upgrading an existing Supabase database?** Run `npm run db:setup` once before confirming new bookings. The API writes an [outbox row](database/migrations/003_booking_outbox.sql) for each new confirmation even when Kafka is offline. Existing tickets stay unchanged. To print mock notifications, follow [the Kafka walkthrough](docs/kafka.md).
 
 **No upcoming shows?** The demo covers one day. Once the last show starts, run `npm run db:setup` to add a fresh schedule for tomorrow in India. Existing bookings stay attached to their original shows. Local guest mode also checks for an expired schedule at startup.
 
@@ -83,7 +88,7 @@ All three modules use the pool. Express routes handle the service routing in you
 | Authentication | Supabase Auth, @supabase/supabase-js | The SDK manages the browser session. Express verifies the JWT. |
 | Database | Supabase PostgreSQL, node-postgres (`pg`), SQL files | Learn joins, constraints, transactions and row locks directly. |
 | Search | PostgreSQL `ILIKE` | Case-insensitive partial title matching. Add a [trigram index](https://www.postgresql.org/docs/current/pgtrgm.html) if queries get slow. |
-| Payment and notification | Local mock function and on-screen confirmation | No gateway account, card details, SMS or email service. |
+| Payment and notification | Simulated payment, on-screen tickets, optional Apache Kafka worker | Print a mock notification in the terminal without an email or SMS account. |
 | Tests | Node test runner, Supertest, test database | Exercise the actual API and PostgreSQL concurrency behavior. |
 
 ### Keep the demo free
@@ -117,6 +122,7 @@ bookmyshow-clone/
 │   ├── src/
 │   │   ├── db/              pool.js, transaction.js
 │   │   ├── middleware/      requireUser.js, rateLimit.js, errors.js
+│   │   ├── notifications/   Kafka producer, consumer and worker
 │   │   ├── modules/
 │   │   │   ├── catalog/     routes.js, queries.js
 │   │   │   ├── bookings/    routes.js, service.js, queries.js
@@ -127,7 +133,7 @@ bookmyshow-clone/
 │   ├── .env.example
 │   └── package.json
 ├── database/
-│   ├── migrations/          001_catalog.sql, 002_booking.sql
+│   ├── migrations/          001_catalog.sql, 002_booking.sql, 003_booking_outbox.sql
 │   ├── seed.sql             Movies, screens and chairs
 │   └── schedule.sql         Screenings and seat inventory
 ├── .gitignore
@@ -151,6 +157,7 @@ A **movie** is the title people search for. A **show** is one screening of that 
 | `bookings` | `id, user_id, show_id, seat_count, total_paise, status, expires_at, created_at`. Store PENDING, CONFIRMED or FAILED. |
 | `payments` | `id, booking_id, amount_paise, outcome, created_at`. Unique booking ID for one mock attempt per booking. |
 | `tickets` | `id, booking_id, show_id, seat_id`. Unique `(show_id, seat_id)` prevents duplicate ticket issuance. |
+| `booking_outbox` | One event per confirmed booking. `published_at` records Kafka acknowledgement and `notified_at` records consumer processing. |
 
 Create foreign keys for references. For each show, pre-create one inventory row per seat from that show's screen. Use integer paise for money and `timestamptz` for times. For the demo use fixed show prices after seeding.
 
@@ -205,7 +212,7 @@ Use 400 for invalid input, 401 for a missing or invalid token, 404 for missing o
 
 1. Lock the user's booking row. If it already has a payment result, return that result and any existing tickets. A double-click must have no extra effect.
 2. Lock the inventory rows still assigned to this booking in seat ID order. Recheck ownership, original seat count, show time and expiry **after** waiting for locks. Reject stale attempts without changing another person's hold.
-3. For simulated success, save the payment, confirm the booking and insert one ticket per seat. For failure, save the failed payment, mark the booking FAILED and clear its seat assignments. Commit these changes together. A failed customer can start a fresh booking.
+3. For simulated success, save the payment, confirm the booking, insert one ticket per seat and record a single outbox event. For failure, save the failed payment, mark the booking FAILED and clear its seat assignments. Commit these changes together. A failed customer can start a fresh booking.
 4. Roll back on unexpected errors. Always release the connection. This flow assumes an instant in-process mock. Keep network calls outside database transactions if you later integrate a gateway.
 
 ## Build order and acceptance checks
@@ -224,5 +231,5 @@ Use 400 for invalid input, 401 for a missing or invalid token, 404 for missing o
 Save each exercise for after the working demo. Run them locally, one at a time.
 
 - **Redis (implemented)** — [Run two Express instances with shared counters](docs/redis.md). PostgreSQL still controls seat ownership.
-- **Kafka** — Run [Apache Kafka locally](https://kafka.apache.org/quickstart/). Publish a BookingConfirmed event after commit. Have one consumer print a mock notification and ignore duplicate booking IDs. As a follow-up, investigate how to avoid losing an event if the server crashes between commit and publish.
+- **Kafka (implemented)** — [Follow a booking from checkout to a mock notification](docs/kafka.md). Stop the broker during checkout, then watch the worker catch up.
 - **Elasticsearch and change data capture (CDC)** — Start with [local Elasticsearch](https://www.elastic.co/docs/deploy-manage/deploy/self-managed/local-development-installation-quickstart) and a one-time import of movies. Later, use a local PostgreSQL copy of the catalog → [Debezium](https://debezium.io/documentation/reference/stable/connectors/postgresql.html) → Kafka → a small indexing consumer. Edit a title and measure how long it takes to appear. Fetch current showtimes and seat availability from PostgreSQL. [Supabase Free](https://supabase.com/pricing) excludes managed replication pipelines.

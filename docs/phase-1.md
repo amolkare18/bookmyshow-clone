@@ -85,4 +85,4 @@ The [local launcher](../server/src/db/local.js) runs PostgreSQL on loopback port
 
 For a new Supabase project, follow [Lesson 2](authentication.md) to configure the database, secure connection and Auth. Leave the `app` schema outside the exposed Data API schemas.
 
-Run `npm run db:setup` once, then `npm run dev`. The [installer](../server/src/db/setup.js) uses Supabase's real `auth.users` table and skips **both** local fixtures. All seats start free there. Setup creates the initial schema and sample shows in a single transaction. It does not copy local data or automatically apply future schema revisions.
+Run `npm run db:setup` once, then `npm run dev`. The [installer](../server/src/db/setup.js) uses Supabase's real `auth.users` table and skips **both** local fixtures. All seats start free there. Setup creates the initial schema and sample shows in a single transaction. Run setup again when upgrading from Phase 1 to add the [booking outbox](kafka.md) without copying local data.
