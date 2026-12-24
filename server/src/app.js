@@ -4,6 +4,7 @@ import { requireUser } from './auth.js'
 import { bookingRoutes } from './modules/bookings/routes.js'
 import { bookings } from './modules/bookings/service.js'
 import { createRateLimiters } from './middleware/rateLimit.js'
+import { RateStoreError } from './middleware/redis.js'
 
 export function createApp(pool, supabase = null, ratePolicies = {}) {
   const app = express()
@@ -29,6 +30,11 @@ export function createApp(pool, supabase = null, ratePolicies = {}) {
   })
 
   app.use((error, req, res, next) => {
+    if (error instanceof RateStoreError) {
+      return res.status(503).set('Cache-Control', 'no-store').json({
+        error: 'Cannot check request limits right now. Please try again shortly.',
+      })
+    }
     console.error(error.message)
     res.status(500).json({ error: 'Could not load the cinema data' })
   })

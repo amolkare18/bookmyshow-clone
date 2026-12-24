@@ -24,8 +24,8 @@ function limiter(policy, identifier, property, message, extra = {}) {
   })
 }
 
-// Each Express app gets separate counters. Small test policies exercise the
-// same middleware without sending hundreds of requests or waiting a minute.
+// Without an explicit store each limiter keeps counters in this process.
+// Tests can also override the window and limit without changing the defaults.
 export function createRateLimiters(policies = {}) {
   return {
     api: limiter(
