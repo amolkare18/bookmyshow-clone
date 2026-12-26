@@ -6,6 +6,10 @@ Guests can [search by title and view show details](docs/catalog.md), prices and 
 
 **[Follow a booking from search to notification](docs/flow.md)**. The diagrams trace two customers racing for A1, the five-minute hold, checkout, ticket creation and Kafka retries. Each section links to the code that handles it.
 
+## Deploy on Vercel
+
+[Follow the Vercel setup guide](docs/vercel.md) to run the root Dockerfile as a single HTTP service. React and Express share a URL. Supabase hosts the database and Auth. The optional Kafka worker stays separate.
+
 ## Run with Docker
 
 Open Docker Desktop and run the command for your setup in the project root. Docker builds the React and Node.js code, so these commands also work without a host npm installation.

@@ -38,6 +38,14 @@ test('changing X-Forwarded-For does not create a fresh IP budget', async t => {
   assert.deepEqual(calls, { query: 1, auth: 0, connect: 0 })
 })
 
+test('Vercel visitors get separate limits and only the nearest proxy is trusted', async t => {
+  const { request } = await start(t, { api: { limit: 1 } }, { behindVercel: true })
+  const visit = ip => request('/api/shows', { headers: { 'X-Forwarded-For': ip } })
+  assert.equal((await visit('203.0.113.10')).status, 200)
+  assert.equal((await visit('203.0.113.11')).status, 200)
+  assert.equal((await visit('192.0.2.1, 203.0.113.10')).status, 429)
+})
+
 test('booking changes share a verified-user budget across tokens and paths', async t => {
   const { request, calls } = await start(t, { bookingWrites: { limit: 2 } })
   // A missing or invalid token is refused before a user counter can be used.

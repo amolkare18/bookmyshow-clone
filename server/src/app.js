@@ -6,8 +6,10 @@ import { bookings } from './modules/bookings/service.js'
 import { createRateLimiters } from './middleware/rateLimit.js'
 import { RateStoreError } from './middleware/redis.js'
 
-export function createApp(pool, supabase = null, ratePolicies = {}) {
+export function createApp(pool, supabase = null, ratePolicies = {}, { behindVercel = false } = {}) {
   const app = express()
+  // Vercel overwrites X-Forwarded-For. Direct local requests must not control req.ip.
+  if (behindVercel) app.set('trust proxy', 1)
   const limits = createRateLimiters(ratePolicies)
   app.use('/api', limits.api)
 

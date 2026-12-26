@@ -1,7 +1,7 @@
 import { once } from 'node:events'
 import { createApp } from '../src/app.js'
 
-export async function start(t, policies = {}) {
+export async function start(t, policies = {}, options) {
   const calls = { auth: 0, query: 0, connect: 0 }
   const pool = {
     async query(sql) {
@@ -22,7 +22,7 @@ export async function start(t, policies = {}) {
       },
     },
   }
-  const app = createApp(pool, supabase, policies)
+  const app = createApp(pool, supabase, policies, options)
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(async () => {

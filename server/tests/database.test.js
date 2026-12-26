@@ -8,7 +8,7 @@ import { createServer } from 'node:http'
 import { createApp } from '../src/app.js'
 import { configureAuth } from '../src/auth.js'
 import { startLocal } from '../src/db/local.js'
-import { setupDatabase } from '../src/db/setup.js'
+import { refreshDemoSchedule, setupDatabase } from '../src/db/setup.js'
 
 let directory, db, server, base, authServer, authUrl
 
@@ -239,4 +239,21 @@ test('setup replenishes an expired demo without moving tickets or duplicating th
     WHERE s.starts_at < now()
   `)
   assert.equal(tickets.rowCount, 2)
+})
+
+test('concurrent demo startups add just one new schedule and preserve existing tickets', async () => {
+  const original = await db.pool.query('SELECT * FROM app.tickets ORDER BY id')
+  const count = await db.pool.query('SELECT id FROM app.shows')
+  await refreshDemoSchedule(db.pool)
+  assert.equal((await db.pool.query('SELECT id FROM app.shows')).rowCount, count.rowCount)
+  await db.pool.query("UPDATE app.shows SET starts_at = starts_at - interval '7 days' WHERE starts_at > now()")
+  await Promise.all([refreshDemoSchedule(db.pool), refreshDemoSchedule(db.pool)])
+  const { rows } = await db.pool.query(`
+    SELECT sh.id, count(*)::int AS seats FROM app.shows sh
+    JOIN app.show_seats ss ON ss.show_id = sh.id
+    WHERE sh.starts_at > now() GROUP BY sh.id
+  `)
+  assert.equal(rows.length, 6)
+  assert.ok(rows.every(show => show.seats === 48))
+  assert.deepEqual((await db.pool.query('SELECT * FROM app.tickets ORDER BY id')).rows, original.rows)
 })
